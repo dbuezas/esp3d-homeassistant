@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 import asyncio
-from datetime import datetime
+import time
 
 from .file_list_parser import FileListParser
 from .mesh_parser import MeshParser
@@ -19,7 +19,14 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 class Esp3d:
-    """Base entity class for TCP platform."""
+    """Connection to one ESP3D telnet server."""
+
+    # Send M105 when nothing was received for this long.
+    KEEP_ALIVE_AFTER_S = 30
+    # Drop the connection when nothing was received for this long, even after
+    # the keep-alive pings: the link is dead but the socket never closed
+    # (e.g. the ESP3D lost Wi-Fi). The monitor loop then reconnects.
+    DEAD_AFTER_S = 90
 
     def __init__(self, hass: HomeAssistant, name: str, host: str, port=23) -> None:
         """Set all the config values if they exist and get initial state."""
@@ -32,6 +39,7 @@ class Esp3d:
         self.writer: asyncio.StreamWriter | None = None
         self.killed = False
         self.connected = False
+        self.last_received = time.monotonic()
         self.event_emitter = EventEmitter()
         self.mesh_parser = MeshParser()
         self.file_list_parser = FileListParser()
@@ -40,6 +48,13 @@ class Esp3d:
         self.connected = connected
         self.event_emitter.emit(Event.CONNECTION_STATUS, connected)
 
+    def _close_connection(self):
+        writer = self.writer
+        self.reader, self.writer = (None, None)
+        if writer is not None:
+            # Wakes up a pending readline() with EOF.
+            writer.close()
+
     async def _async_continuous_read(self):
         while not self.killed:
             if self.reader is None:
@@ -47,7 +62,8 @@ class Esp3d:
             text = await self.reader.readline()
             if text is None or len(text) == 0:
                 break
-            text = text.decode("utf-8")
+            self.last_received = time.monotonic()
+            text = text.decode("utf-8", errors="replace")
             # M420 V uses a \r instead of \n before the ok
             lines = re.split(r"\r|\n", text)
             for line in lines:
@@ -69,23 +85,23 @@ class Esp3d:
                 self._set_connected(True)
 
     async def async_keep_alive(self):
-        last_received = datetime.now()
-
-        def update_last_received(_):
-            nonlocal last_received
-            last_received = datetime.now()
-
-        self.event_emitter.on(Event.ANY, update_last_received)
-
         while not self.killed:
-            if (datetime.now() - last_received).total_seconds() >= 30:
+            silent_s = time.monotonic() - self.last_received
+            if self.writer is not None and silent_s >= self.DEAD_AFTER_S:
+                _LOGGER.warning(
+                    "[%s] Nothing received for %d s. Reconnecting...",
+                    self.name,
+                    silent_s,
+                )
+                self._close_connection()
+            elif self.writer is not None and silent_s >= self.KEEP_ALIVE_AFTER_S:
                 try:
                     self.writer.write(("M105" + "\r").encode())
                     await self.writer.drain()
                 except Exception:
-                    self.reader, self.writer = (None, None)
+                    self._close_connection()
 
-            await asyncio.sleep(30)
+            await asyncio.sleep(self.KEEP_ALIVE_AFTER_S)
 
     async def async_monitor_connection(self):
         while not self.killed:
@@ -93,31 +109,39 @@ class Esp3d:
                 self.reader, self.writer = await asyncio.wait_for(
                     asyncio.open_connection(self._host, self._port), timeout=5
                 )
+                self.last_received = time.monotonic()
                 self._set_connected(True)
                 # self.writer.write(("M115\r").encode())  # fetch uuid
                 # await self.writer.drain()
                 await self._async_continuous_read()
-            except Exception:
-                self.reader, self.writer = (None, None)
-                _LOGGER.warn("Unable to connect. Will retry...")
+            except Exception as err:
+                _LOGGER.warning(
+                    "[%s] Connection to %s:%s failed (%r). Will retry...",
+                    self.name,
+                    self._host,
+                    self._port,
+                    err,
+                )
+            finally:
+                # Also on EOF and on cancel: never leave the old socket open.
+                self._close_connection()
             self._set_connected(False)
             await asyncio.sleep(2)
 
     async def async_kill(self):
         self.killed = True
-        if self.writer:
-            self.writer.close()
-            await self.writer.wait_closed()
+        self._close_connection()
 
     async def async_send(self, gcode: str, timeout=5):
         if self.writer is None or self.killed:
-            raise ConnectionError()
+            raise ConnectionError(f"{self.name} is not connected")
         try:
             self.writer.write((gcode + "\r").encode())
             await self.writer.drain()
             _LOGGER.debug(f"sent: {gcode}")
-        except:
-            self.writer.close()
+        except Exception:
+            # The link is broken: closing wakes the read loop, which reconnects.
+            self._close_connection()
             raise
         responses = []
         stop_event = asyncio.Event()
