@@ -1,4 +1,5 @@
 from .esp3d import Esp3d
+from .entity import Esp3dEntity
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorDeviceClass,
@@ -31,11 +32,10 @@ async def async_setup_entry(
     async_add_entities(new_devices)
 
 
-class Base(BinarySensorEntity):
+class Base(Esp3dEntity, BinarySensorEntity):
     def __init__(self, esp3d: Esp3d):
-        self.esp3d = esp3d
-        self._attr_has_entity_name = True
-        self.esp3d.event_emitter.on(Event.CONNECTION_STATUS, self.set_attr_available)
+        super().__init__(esp3d)
+        self.subscribe(Event.CONNECTION_STATUS, self.set_attr_available)
 
     def set_attr_available(self, is_connected: bool):
         if self._attr_available != is_connected:
@@ -67,13 +67,13 @@ class BusyEntity(Base):
         self.machine_type = None
         self.extruder_count = None
         self.uuid = None
-        self.esp3d.event_emitter.on(Event.IS_BUSY, self.set_attr_is_on)
-        self.esp3d.event_emitter.on(Event.FIRMWARE_NAME, self.set_firmware_name)
-        self.esp3d.event_emitter.on(Event.SOURCE_CODE_URL, self.set_source_code_url)
-        self.esp3d.event_emitter.on(Event.PROTOCOL_VERSION, self.set_protocol_version)
-        self.esp3d.event_emitter.on(Event.MACHINE_TYPE, self.set_machine_type)
-        self.esp3d.event_emitter.on(Event.EXTRUDER_COUNT, self.set_extruder_count)
-        self.esp3d.event_emitter.on(Event.UUID, self.set_uuid)
+        self.subscribe(Event.IS_BUSY, self.set_attr_is_on)
+        self.subscribe(Event.FIRMWARE_NAME, self.set_firmware_name)
+        self.subscribe(Event.SOURCE_CODE_URL, self.set_source_code_url)
+        self.subscribe(Event.PROTOCOL_VERSION, self.set_protocol_version)
+        self.subscribe(Event.MACHINE_TYPE, self.set_machine_type)
+        self.subscribe(Event.EXTRUDER_COUNT, self.set_extruder_count)
+        self.subscribe(Event.UUID, self.set_uuid)
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -119,7 +119,7 @@ class IsPrintingEntity(Base):
         self._attr_icon = "mdi:printer-3d"
 
         self._attr_is_on = False
-        self.esp3d.event_emitter.on(Event.IS_PRINTING, self.set_is_on)
+        self.subscribe(Event.IS_PRINTING, self.set_is_on)
 
     def set_is_on(self, is_on: bool):
         if self._attr_is_on != is_on:
@@ -136,7 +136,7 @@ class MeshEntity(Base):
 
         self._attr_is_on = False
         self.mesh = None
-        self.esp3d.event_emitter.on(Event.MESH, self.set_mesh)
+        self.subscribe(Event.MESH, self.set_mesh)
 
     def set_mesh(self, mesh: dict[str, list[float]]):
         self._attr_is_on = True
