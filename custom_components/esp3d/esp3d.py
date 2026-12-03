@@ -82,7 +82,7 @@ class Esp3d:
                 try:
                     self.writer.write(("M105" + "\r").encode())
                     await self.writer.drain()
-                except:
+                except Exception:
                     self.reader, self.writer = (None, None)
 
             await asyncio.sleep(30)
@@ -97,7 +97,7 @@ class Esp3d:
                 # self.writer.write(("M115\r").encode())  # fetch uuid
                 # await self.writer.drain()
                 await self._async_continuous_read()
-            except:
+            except Exception:
                 self.reader, self.writer = (None, None)
                 _LOGGER.warn("Unable to connect. Will retry...")
             self._set_connected(False)
