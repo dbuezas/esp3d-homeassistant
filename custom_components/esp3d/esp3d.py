@@ -31,9 +31,14 @@ class Esp3d:
         self.reader: asyncio.StreamReader | None = None
         self.writer: asyncio.StreamWriter | None = None
         self.killed = False
+        self.connected = False
         self.event_emitter = EventEmitter()
         self.mesh_parser = MeshParser()
         self.file_list_parser = FileListParser()
+
+    def _set_connected(self, connected: bool):
+        self.connected = connected
+        self.event_emitter.emit(Event.CONNECTION_STATUS, connected)
 
     async def _async_continuous_read(self):
         while not self.killed:
@@ -61,7 +66,7 @@ class Esp3d:
                 self.parse_file_opened(line)
                 self.parse_sd_card_event(line)
                 self.parse_notification(line)
-                self.event_emitter.emit(Event.CONNECTION_STATUS, True)
+                self._set_connected(True)
 
     async def async_keep_alive(self):
         last_received = datetime.now()
@@ -88,14 +93,14 @@ class Esp3d:
                 self.reader, self.writer = await asyncio.wait_for(
                     asyncio.open_connection(self._host, self._port), timeout=5
                 )
-                self.event_emitter.emit(Event.CONNECTION_STATUS, True)
+                self._set_connected(True)
                 # self.writer.write(("M115\r").encode())  # fetch uuid
                 # await self.writer.drain()
                 await self._async_continuous_read()
             except:
                 self.reader, self.writer = (None, None)
                 _LOGGER.warn("Unable to connect. Will retry...")
-            self.event_emitter.emit(Event.CONNECTION_STATUS, False)
+            self._set_connected(False)
             await asyncio.sleep(2)
 
     async def async_kill(self):
@@ -130,7 +135,7 @@ class Esp3d:
             await asyncio.wait_for(stop_event.wait(), timeout=timeout)
         except asyncio.TimeoutError:
             if len(responses) == 0:
-                self.event_emitter.emit(Event.CONNECTION_STATUS, False)
+                self._set_connected(False)
             raise
         finally:
             self.event_emitter.off(Event.OK, stop_waiting)

@@ -1,5 +1,6 @@
 from homeassistant.components.select import SelectEntity
 from .esp3d import Esp3d
+from .entity import Esp3dEntity
 from .const import DOMAIN
 from .file_list_parser import FileDetail
 import logging
@@ -22,17 +23,17 @@ async def async_setup_entry(
     async_add_entities([FileSelectEntity(esp3d, config_entry)])
 
 
-class FileSelectEntity(SelectEntity):
+class FileSelectEntity(Esp3dEntity, SelectEntity):
     def __init__(self, esp3d: Esp3d, config_entry: ConfigEntry):
-        self.esp3d = esp3d
+        super().__init__(esp3d)
         self.config_entry = config_entry
         self._attr_has_entity_name = True
         self._current: str | None = None
         self._files = []
-        self.esp3d.event_emitter.on(Event.FILE_LIST, self.update_file_list)
-        self.esp3d.event_emitter.on(Event.FILE_OPENED, self.file_opened)
-        # self.esp3d.event_emitter.on(Event.SDCARD_INSERTED, self.on_sdcard_event)
-        # self.esp3d.event_emitter.on(Event.SDCARD_REMOVED, self.on_sdcard_event)
+        self.subscribe(Event.FILE_LIST, self.update_file_list)
+        self.subscribe(Event.FILE_OPENED, self.file_opened)
+        # self.subscribe(Event.SDCARD_INSERTED, self.on_sdcard_event)
+        # self.subscribe(Event.SDCARD_REMOVED, self.on_sdcard_event)
 
     @property
     def name(self) -> str:

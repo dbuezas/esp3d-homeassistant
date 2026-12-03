@@ -1,8 +1,10 @@
-from typing import Dict
+import logging
 
 # https://gist.github.com/marc-x-andre/1c55b3fafd1d00cfdaa205ec53a08cf3
 
 from enum import Enum, auto
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class Event(Enum):
@@ -56,5 +58,11 @@ class EventEmitter:
                 pass
 
     def emit(self, event_name: Event, *args, **kwargs):
-        for handler in self.__events.get(event_name, []):
-            handler(*args, **kwargs)
+        # Iterate over a copy: a handler may call on/off while we loop.
+        for handler in list(self.__events.get(event_name, [])):
+            # One failing handler must not stop the others, nor the
+            # connection loop that called emit.
+            try:
+                handler(*args, **kwargs)
+            except Exception:
+                _LOGGER.exception("Error in %s handler %s", event_name, handler)

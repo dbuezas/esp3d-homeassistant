@@ -1,5 +1,6 @@
 from aioesphomeapi import NumberMode
 from .esp3d import Esp3d
+from .entity import Esp3dEntity
 from homeassistant.components.number import NumberEntity
 from .const import DOMAIN
 import logging
@@ -27,12 +28,12 @@ async def async_setup_entry(
     async_add_entities(new_devices)
 
 
-class Base(NumberEntity):
+class Base(Esp3dEntity, NumberEntity):
     def __init__(self, esp3d: Esp3d):
-        self.esp3d = esp3d
+        super().__init__(esp3d)
         self._attr_has_entity_name = True
         self._attr_native_unit_of_measurement = "°C"
-        self.esp3d.event_emitter.on(Event.CONNECTION_STATUS, self.set_attr_available)
+        self.subscribe(Event.CONNECTION_STATUS, self.set_attr_available)
 
     @property
     def unique_id(self) -> str:
@@ -66,7 +67,7 @@ class Nozzle(Base):
         self._attr_native_max_value = 300
         self._attr_native_step = 1
         self._attr_mode = NumberMode.BOX
-        self.esp3d.event_emitter.on(Event.NOZZLE_TARGET, self.set_attr_native_value)
+        self.subscribe(Event.NOZZLE_TARGET, self.set_attr_native_value)
 
     async def async_set_native_value(self, value: float) -> None:
         await self.esp3d.async_send("M104 S" + str(value))
@@ -84,7 +85,7 @@ class Bed(Base):
         self._attr_native_max_value = 100
         self._attr_native_step = 1
         self._attr_mode = NumberMode.BOX
-        self.esp3d.event_emitter.on(Event.BED_TARGET, self.set_attr_native_value)
+        self.subscribe(Event.BED_TARGET, self.set_attr_native_value)
 
     async def async_set_native_value(self, value: float) -> None:
         await self.esp3d.async_send("M140 S" + str(value))

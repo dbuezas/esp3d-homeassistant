@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from homeassistant.components.switch import SwitchEntity
 
 from .esp3d import Esp3d
+from .entity import Esp3dEntity
 from .const import DOMAIN
 import logging
 from .event_emitter import Event
@@ -33,25 +34,26 @@ async def async_setup_entry(
 
 
 # class Base(RestoreSwitchEntity):
-class Base(SwitchEntity, RestoreEntity):
+class Base(Esp3dEntity, SwitchEntity, RestoreEntity):
     def __init__(self, esp3d: Esp3d, config_entry: ConfigEntry):
+        super().__init__(esp3d)
         self.config_entry = config_entry
-        self.esp3d = esp3d
         self._attr_has_entity_name = True
         self._task = None
         self.is_on = False
         self._attr_available = False
 
         # always available, otherwise there is no way to start receiving data
-        self.esp3d.event_emitter.on(Event.CONNECTION_STATUS, self.set_attr_available)
+        self.subscribe(Event.CONNECTION_STATUS, self.set_attr_available)
 
     async def async_added_to_hass(self):
         """Run when this Entity has been added to Home Assistant."""
-        await super().async_added_to_hass()
-
-        # Try to restore previous state
+        # Restore the previous state before subscribing (in super), so a
+        # reconnect event never sees the default is_on.
         if state := await self.async_get_last_state():
             self.is_on = state.state == "on"
+
+        await super().async_added_to_hass()
 
     def set_attr_available(self, is_connected: bool):
         if self._attr_available != is_connected:
