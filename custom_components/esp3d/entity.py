@@ -17,6 +17,10 @@ class Esp3dEntity(Entity):
     but never added (its `hass` stays None), so it never receives events.
     """
 
+    # The printer pushes every change: Home Assistant never needs to poll.
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+
     def __init__(self, esp3d: Esp3d):
         self.esp3d = esp3d
         self._subscriptions: list[tuple[Event, Callable]] = []

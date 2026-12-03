@@ -42,7 +42,6 @@ async def async_setup_entry(
 class Base(Esp3dEntity, SensorEntity):
     def __init__(self, esp3d: Esp3d):
         super().__init__(esp3d)
-        self._attr_has_entity_name = True
         self.subscribe(Event.CONNECTION_STATUS, self.set_attr_available)
 
     @property
@@ -184,19 +183,21 @@ class PrintProgress(Base):
         self.subscribe(Event.CURRENT_BYTE, self.set_current_byte)
         self.subscribe(Event.TOTAL_BYTES, self.set_total_bytes)
         self.current_byte = None
-        self.total_byte = None
+        self.total_bytes = None
 
     def set_current_byte(self, value):
         self.current_byte = value
 
     def set_total_bytes(self, value):
+        # The printer reports both together, current byte first.
         self.total_bytes = value
         self.schedule_update_ha_state()
 
     @property
-    def state(self):
-        if self.current_byte is not None and self.total_bytes is not None:
-            return float(self.current_byte) / float(self.total_bytes) * 100
+    def native_value(self):
+        if self.current_byte is None or not self.total_bytes:
+            return None
+        return float(self.current_byte) / float(self.total_bytes) * 100
 
 
 class NotificationEntity(Base):
@@ -204,13 +205,5 @@ class NotificationEntity(Base):
         super().__init__(esp3d)
         self._attr_name = "Notification"
         self._attr_icon = "mdi:monitor"
-        self.subscribe(Event.NOTIFICATION, self.set_state)
-        self._state = ""
-
-    def set_state(self, value):
-        self._state = value
-        self.schedule_update_ha_state()
-
-    @property
-    def state(self):
-        return self._state
+        self._attr_native_value = ""
+        self.subscribe(Event.NOTIFICATION, self.set_attr_native_value)

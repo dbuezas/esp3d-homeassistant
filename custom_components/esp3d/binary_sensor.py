@@ -35,7 +35,6 @@ async def async_setup_entry(
 class Base(Esp3dEntity, BinarySensorEntity):
     def __init__(self, esp3d: Esp3d):
         super().__init__(esp3d)
-        self._attr_has_entity_name = True
         self.subscribe(Event.CONNECTION_STATUS, self.set_attr_available)
 
     def set_attr_available(self, is_connected: bool):

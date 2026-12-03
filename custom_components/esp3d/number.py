@@ -1,7 +1,6 @@
-from aioesphomeapi import NumberMode
 from .esp3d import Esp3d
 from .entity import Esp3dEntity
-from homeassistant.components.number import NumberEntity
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from .const import DOMAIN
 import logging
 from .event_emitter import Event
@@ -31,7 +30,6 @@ async def async_setup_entry(
 class Base(Esp3dEntity, NumberEntity):
     def __init__(self, esp3d: Esp3d):
         super().__init__(esp3d)
-        self._attr_has_entity_name = True
         self._attr_native_unit_of_measurement = "°C"
         self.subscribe(Event.CONNECTION_STATUS, self.set_attr_available)
 
@@ -61,7 +59,7 @@ class Nozzle(Base):
         super().__init__(esp3d)
         self._attr_name = "Nozzle"
         self._attr_icon = "mdi:printer-3d-nozzle-outline"
-        self._attr_device_class = "temperature"
+        self._attr_device_class = NumberDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
         self._attr_native_min_value = 0
         self._attr_native_max_value = 300
@@ -79,7 +77,7 @@ class Bed(Base):
         super().__init__(esp3d)
         self._attr_name = "Bed"
         self._attr_icon = "mdi:square-circle-outline"
-        self._attr_device_class = "temperature"
+        self._attr_device_class = NumberDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
         self._attr_native_min_value = 0
         self._attr_native_max_value = 100

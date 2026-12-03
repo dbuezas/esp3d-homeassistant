@@ -27,7 +27,6 @@ class FileSelectEntity(Esp3dEntity, SelectEntity):
     def __init__(self, esp3d: Esp3d, config_entry: ConfigEntry):
         super().__init__(esp3d)
         self.config_entry = config_entry
-        self._attr_has_entity_name = True
         self._current: str | None = None
         self._files = []
         self.subscribe(Event.FILE_LIST, self.update_file_list)
