@@ -1,0 +1,21 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Das Gerät ist bereits eingerichtet"
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen"
+    },
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Gib deine ESP3D-Daten ein",
+        "data": {
+          "name": "Name des 3D-Druckers",
+          "host": "Host",
+          "port": "Port"
+        }
+      }
+    }
+  }
+}
